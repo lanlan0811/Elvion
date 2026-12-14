@@ -387,7 +387,18 @@ export function ModelProviderSectionNavigation({
     <aside className="px-1.5 py-3 md:py-2 md:px-2">
       <div className="flex min-h-0 flex-col gap-3 max-md:gap-1">
         {navigationGroups
-          .filter((group) => group.id !== "custom" || group.items.length > 0)
+          // preset 分组去云端化后只含 api-key 快捷入口；模板未加载完时内容为空。
+          // 保留加载中的空分组（它还要渲染 loading 指示器），只在非加载态隐藏空分组，
+          // 避免出现一个只有标题的空分组。
+          .filter(
+            (group) =>
+              group.items.length > 0 ||
+              shouldShowModelProviderGroupLoadingIndicator({
+                groupId: group.id,
+                presetLoading,
+                customLoading,
+              }),
+          )
           .map((group) => (
             <div key={group.id} className="flex flex-col gap-2 max-md:gap-1">
               <div className="flex h-7 items-center justify-between px-2 py-1 max-md:hidden">

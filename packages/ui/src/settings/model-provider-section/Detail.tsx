@@ -394,6 +394,11 @@ export function ModelProviderSectionDetail({
     return <ModelProviderLoadingCard loadingLabel={loadingLabel} />;
   }
 
+  if (selectedNavItem.type === "templateShortcut") {
+    // 快捷入口不进入选中态，不应出现在详情区；如果状态残留到这里，按 loading 占位处理。
+    return <ModelProviderLoadingCard loadingLabel={loadingLabel} />;
+  }
+
   if (selectedNavItem.type === "preset") {
     if (!selectedNavItem.provider) {
       // 首屏慢网时预置供应商配置尚未返回，之前这里会直接展示“尚未同步，请先完成 OAuth 登录”，

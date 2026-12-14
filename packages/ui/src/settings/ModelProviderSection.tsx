@@ -683,6 +683,7 @@ export function ModelProviderSection({
     useModelProviderNavigation({
       presetProviders,
       modelProviders,
+      templates: providerTemplates,
       entitledAccountProviderIds,
       modelProvidersLoading: loading,
       displayOrder,
@@ -697,6 +698,7 @@ export function ModelProviderSection({
       selectedNodeKey,
       setSelectedNodeKey,
       intl,
+      locale,
     });
   const selectedPlanAccessKey =
     selectedNavItem?.type === "codingPlan" || selectedNavItem?.type === "teamPlan"
@@ -975,16 +977,6 @@ export function ModelProviderSection({
     ],
   );
 
-  const handleSelectNavItem = useCallback(
-    (item: (typeof navigationItems)[number]) => {
-      setInvalidProviderTarget(false);
-      setSelectedNodeKey(resolveModelProviderSideSelectionKey(item));
-      setTemplatePickerOpen(false);
-      void persistProviderFamilyModeForNavItem(item);
-    },
-    [persistProviderFamilyModeForNavItem],
-  );
-
   const handleCreateProvider = useCallback(
     async (input: { templateId?: string; providerName?: string }) => {
       setCreatingProvider(true);
@@ -1001,6 +993,38 @@ export function ModelProviderSection({
       }
     },
     [createPersonalProvider, locale],
+  );
+
+  /**
+   * preset 分组的 api-key 快捷入口。
+   * 复用 handleCreateProvider 的模板创建路径，不另开写入通道；
+   * 创建失败时不抛出未捕获异常，只保持当前选中项并通过现有创建反馈展示错误。
+   */
+  const handleSelectPresetTemplateShortcut = useCallback(
+    (templateId: string) => {
+      if (creatingProvider) {
+        return;
+      }
+      void handleCreateProvider({ templateId }).catch((error: unknown) => {
+        logger.error("[ModelProviderSection] 快捷创建供应商失败", { templateId, error });
+      });
+    },
+    [creatingProvider, handleCreateProvider],
+  );
+
+  const handleSelectNavItem = useCallback(
+    (item: (typeof navigationItems)[number]) => {
+      setInvalidProviderTarget(false);
+      // preset 分组的 api-key 快捷入口不是选中态节点，点击后直接创建模板供应商。
+      if (item.type === "templateShortcut") {
+        handleSelectPresetTemplateShortcut(item.templateId);
+        return;
+      }
+      setSelectedNodeKey(resolveModelProviderSideSelectionKey(item));
+      setTemplatePickerOpen(false);
+      void persistProviderFamilyModeForNavItem(item);
+    },
+    [handleSelectPresetTemplateShortcut, persistProviderFamilyModeForNavItem],
   );
 
   const handleReorderProviderIds = useCallback(

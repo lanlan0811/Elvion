@@ -31,18 +31,7 @@ export interface PresetProviderSpec {
   oauthProviderId?: OAuthProviderId;
 }
 
-export const PRESET_PROVIDER_SPECS: PresetProviderSpec[] = [
-  {
-    id: BUILTIN_MODEL_PROVIDER_IDS.zaiStartPlan,
-    displayName: "Z.ai",
-    oauthProviderId: ZAI_PROVIDER_ID,
-  },
-  {
-    id: BUILTIN_MODEL_PROVIDER_IDS.bigmodelStartPlan,
-    displayName: "BigModel",
-    oauthProviderId: BIGMODEL_PROVIDER_ID,
-  },
-];
+export const PRESET_PROVIDER_SPECS: PresetProviderSpec[] = [];
 
 export const PRESET_PROVIDER_SPEC_BY_ID = new Map<BuiltinModelProviderId, PresetProviderSpec>(
   PRESET_PROVIDER_SPECS.map((item) => [item.id, item]),
@@ -218,6 +207,20 @@ export type ModelProviderNavItem =
       label: string;
       provider: ProviderSettingsFormProvider;
       statusActive: boolean;
+    }
+  | {
+      key: string;
+      /**
+       * API-key 模板快捷入口。
+       * footer/侧边栏去云端化后，原先在「智谱」分组里的 OAuth 预设（BigModel、Z.ai Start Plan）
+       * 已移除；该分组改为直接创建 DeepSeek 这类 api-key 模板的入口，
+       * 点击后走与「添加供应商」完全相同的 createPersonalProvider({ templateId }) 路径，
+       * 不引入第二套写入路径。
+       */
+      type: "templateShortcut";
+      templateId: string;
+      label: string;
+      logo?: ProviderSettingsFormProvider["config"]["logo"];
     };
 
 export type ModelProviderNavGroupId = "preset" | "custom";

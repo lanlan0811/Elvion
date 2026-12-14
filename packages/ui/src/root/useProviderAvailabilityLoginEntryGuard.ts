@@ -19,7 +19,6 @@ export function useProviderAvailabilityLoginEntryGuard({
   modelSelectionError,
   refreshProviderState,
   readModelSelectionView,
-  setLoginEntryOpen,
 }: {
   enabled?: boolean;
   user: UserInfo | null;
@@ -29,7 +28,6 @@ export function useProviderAvailabilityLoginEntryGuard({
   modelSelectionError?: Error;
   refreshProviderState: () => Promise<void>;
   readModelSelectionView: () => Promise<ModelSelectionView>;
-  setLoginEntryOpen: (open: boolean) => void;
 }) {
   const [startupCheckCompleted, setStartupCheckCompleted] = useState(!enabled);
   const startupCheckCompletedRef = useRef(false);
@@ -56,9 +54,9 @@ export function useProviderAvailabilityLoginEntryGuard({
       const { hasUsableProvider, providerCount } = availability;
       const shouldOpenLoginEntry = !providerFamilyDomain || (!user && !hasUsableProvider);
 
-      // 未登录且没有可用模型配置时必须引导用户连接账号或填写 API Key。
-      // 启动检查、API Key 设置回流等入口统一走这里，避免各处复制判断后语义分叉。
-      logger.info("[Root] provider 可用性登录入口守卫完成检查", {
+      // 登录入口已整体移除：这里保留可用性检查（结果仍驱动启动门禁收尾），
+      // 但不再打开登录页。未配置模型的情况由设置页的模型配置入口承接。
+      logger.info("[Root] provider 可用性检查完成（登录入口已移除）", {
         reason: options.reason,
         source: availability.source,
         providerCount,
@@ -67,7 +65,6 @@ export function useProviderAvailabilityLoginEntryGuard({
         hasProviderFamilyDomain: Boolean(providerFamilyDomain),
         shouldOpenLoginEntry,
       });
-      setLoginEntryOpen(shouldOpenLoginEntry);
       return {
         hasUsableProvider,
         providerCount,
@@ -80,7 +77,6 @@ export function useProviderAvailabilityLoginEntryGuard({
       providerFamilyDomain,
       refreshProviderState,
       readModelSelectionView,
-      setLoginEntryOpen,
       user,
     ],
   );
