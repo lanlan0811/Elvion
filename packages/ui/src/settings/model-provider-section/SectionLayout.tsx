@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON } from "@zcode/shared";
 import type { ModelProviderNavGroup } from "@/settings/model-provider-section/constants.js";
 import { ModelProviderSectionNavigation } from "@/settings/model-provider-section/Navigation.js";
 import { ProviderDetailFeedbackBoundary } from "@/settings/model-provider-section/ProviderDetailFeedback.js";
@@ -12,8 +11,6 @@ interface ModelProviderSectionLayoutProps {
   presetLoading: boolean;
   customLoading: boolean;
   onRefresh: () => void;
-  addProviderLabel: string;
-  onAddProvider: () => void;
   navigationGroups: ModelProviderNavGroup[];
   selectedNodeKey: string | null;
   onSelectNavItem: (item: ModelProviderNavGroup["items"][number]) => void;
@@ -36,8 +33,6 @@ export function ModelProviderSectionLayout({
   presetLoading,
   customLoading,
   onRefresh,
-  addProviderLabel,
-  onAddProvider,
   navigationGroups,
   selectedNodeKey,
   onSelectNavItem,
@@ -56,11 +51,8 @@ export function ModelProviderSectionLayout({
         <p className="text-ui-base leading-6 text-foreground-subtle">{description}</p>
         <SettingsResourceHeaderActions
           onRefresh={onRefresh}
-          onNew={onAddProvider}
           refreshing={refreshButtonLoading}
           refreshLabel={refreshButtonLoading ? loadingLabel : refreshLabel}
-          newLabel={addProviderLabel}
-          newTestId={TID_MODEL_PROVIDER_ADD_PROVIDER_BUTTON}
         />
       </div>
 

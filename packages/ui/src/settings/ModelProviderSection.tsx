@@ -15,7 +15,6 @@ import {
   type ProviderFamilyConnectionSelectionSettings,
   type ProviderFamilyDomain,
   type OAuthProviderId,
-  resolveModelProviderFamilyIdByProviderId,
   resolveModelProviderFamilySpecByProviderId,
   resolveProviderFamilyDomainFromOAuthProvider,
   ZAI_PROVIDER_ID,
@@ -30,7 +29,6 @@ import { useServices } from "@/hooks/useServices.js";
 import { useZCodeStore } from "@/store/StoreProvider.js";
 import { logger } from "@/logger.js";
 import {
-  PRESET_PROVIDER_SPECS,
   PRESET_SUBSCRIPTION_TIMEOUT_MS,
   BIGMODEL_REGISTRATION_URL,
   type CodingPlanStatus,
@@ -144,37 +142,6 @@ function shouldRefreshCodingPlanEntitlementsAfterSave(
     (previousProvider ? getProviderFormApiKey(previousProvider).trim() : "") !==
     getProviderFormApiKey(nextProvider).trim()
   );
-}
-
-function resolveBuiltinPresetOAuthProvider(
-  presetId: BuiltinModelProviderId,
-): OAuthProviderId | null {
-  if (
-    presetId === BUILTIN_MODEL_PROVIDER_IDS.zaiIndividualCodingPlan ||
-    presetId === BUILTIN_MODEL_PROVIDER_IDS.zaiTeamCodingPlan ||
-    presetId === BUILTIN_MODEL_PROVIDER_IDS.zaiStartPlan
-  ) {
-    return ZAI_PROVIDER_ID;
-  }
-  if (
-    presetId === BUILTIN_MODEL_PROVIDER_IDS.bigmodelIndividualCodingPlan ||
-    presetId === BUILTIN_MODEL_PROVIDER_IDS.bigmodelTeamCodingPlan ||
-    presetId === BUILTIN_MODEL_PROVIDER_IDS.bigmodelStartPlan
-  ) {
-    return BIGMODEL_PROVIDER_ID;
-  }
-  return null;
-}
-
-function shouldShowPresetProviderForActiveOAuth(
-  presetId: BuiltinModelProviderId,
-  providerFamilyDomain: ProviderFamilyDomain | null | undefined,
-): boolean {
-  const presetOAuthProvider = resolveBuiltinPresetOAuthProvider(presetId);
-  if (!providerFamilyDomain || !presetOAuthProvider) {
-    return true;
-  }
-  return resolveModelProviderFamilyIdByProviderId(presetId) === providerFamilyDomain;
 }
 
 function clearPendingProviderFamilyConnectionSelection(
@@ -309,7 +276,6 @@ export function ModelProviderSection({
   // 登录/解绑后的 refreshCodingPlanProducts 契约调用（保持共享 helper 签名不变）。
   const [, setCodingPlanProductsRefreshToken] = useState(0);
   const [pendingCreatedProviderId, setPendingCreatedProviderId] = useState<string | null>(null);
-  const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [creatingProvider, setCreatingProvider] = useState(false);
 
   useEffect(() => {
@@ -335,12 +301,10 @@ export function ModelProviderSection({
         // 仅显示错误，保留当前可操作页面和持久连接，后续合法导航/手动选择可恢复。
         logger.warn("[ModelProviderSection] 无法打开目标供应商", { providerId: target.providerId });
         setInvalidProviderTarget(true);
-        setTemplatePickerOpen(false);
         return true;
       }
 
       setInvalidProviderTarget(false);
-      setTemplatePickerOpen(false);
       setSelectedNodeKey(resolveProviderFamilySideNodeKey(providerId));
       return true;
     },
@@ -605,17 +569,6 @@ export function ModelProviderSection({
     };
   }, [providerConnectionRefreshSignal, refreshCodingPlanPurchaseTokenState]);
 
-  const presetProviders = useMemo(
-    () =>
-      PRESET_PROVIDER_SPECS.filter((preset) =>
-        shouldShowPresetProviderForActiveOAuth(preset.id, effectiveProviderFamilyDomain),
-      ).map((preset) => ({
-        ...preset,
-        provider: modelProviders.find((provider) => provider.providerId === preset.id) ?? null,
-      })),
-    [effectiveProviderFamilyDomain, modelProviders],
-  );
-
   useEffect(() => {
     if (!presetSubscriptionProviderId) {
       return;
@@ -681,9 +634,7 @@ export function ModelProviderSection({
 
   const { navigationGroups, navigationItems, selectedNavItem, navigationUnavailable } =
     useModelProviderNavigation({
-      presetProviders,
       modelProviders,
-      templates: providerTemplates,
       entitledAccountProviderIds,
       modelProvidersLoading: loading,
       displayOrder,
@@ -698,7 +649,6 @@ export function ModelProviderSection({
       selectedNodeKey,
       setSelectedNodeKey,
       intl,
-      locale,
     });
   const selectedPlanAccessKey =
     selectedNavItem?.type === "codingPlan" || selectedNavItem?.type === "teamPlan"
@@ -984,7 +934,6 @@ export function ModelProviderSection({
         const created = await createPersonalProvider({ ...input, locale });
         setPendingCreatedProviderId(created.providerId);
         setSelectedNodeKey(createCustomProviderNodeKey(created.providerId));
-        setTemplatePickerOpen(false);
       } catch (error) {
         setPendingCreatedProviderId(null);
         throw error;
@@ -995,36 +944,13 @@ export function ModelProviderSection({
     [createPersonalProvider, locale],
   );
 
-  /**
-   * preset 分组的 api-key 快捷入口。
-   * 复用 handleCreateProvider 的模板创建路径，不另开写入通道；
-   * 创建失败时不抛出未捕获异常，只保持当前选中项并通过现有创建反馈展示错误。
-   */
-  const handleSelectPresetTemplateShortcut = useCallback(
-    (templateId: string) => {
-      if (creatingProvider) {
-        return;
-      }
-      void handleCreateProvider({ templateId }).catch((error: unknown) => {
-        logger.error("[ModelProviderSection] 快捷创建供应商失败", { templateId, error });
-      });
-    },
-    [creatingProvider, handleCreateProvider],
-  );
-
   const handleSelectNavItem = useCallback(
     (item: (typeof navigationItems)[number]) => {
       setInvalidProviderTarget(false);
-      // preset 分组的 api-key 快捷入口不是选中态节点，点击后直接创建模板供应商。
-      if (item.type === "templateShortcut") {
-        handleSelectPresetTemplateShortcut(item.templateId);
-        return;
-      }
       setSelectedNodeKey(resolveModelProviderSideSelectionKey(item));
-      setTemplatePickerOpen(false);
       void persistProviderFamilyModeForNavItem(item);
     },
-    [handleSelectPresetTemplateShortcut, persistProviderFamilyModeForNavItem],
+    [persistProviderFamilyModeForNavItem],
   );
 
   const handleReorderProviderIds = useCallback(
@@ -1074,18 +1000,6 @@ export function ModelProviderSection({
     );
   }
 
-  // 预设分组只剩下 DeepSeek 快捷入口后，没有可选中项时 selectedNavItem 恒为 null，
-  // 右侧会永久停在「加载中...」占位。这里在没有可选中供应商时直接让「添加供应商」面板顶替；
-  // 已有供应商时 selectedNavItem 可能只是尚未回填，此时仍交给详情区的 loading 占位，
-  // 避免用户每次进入设置页都看到面板闪一下。
-  const hasSelectableProvider = navigationItems.some(
-    (item) => item.type !== "templateShortcut" && item.type !== "codingPlanLoading",
-  );
-  const templatePickerActive =
-    templatePickerOpen || (!loading && selectedNavItem === null && !hasSelectableProvider);
-  const templatePickerBackAction =
-    templatePickerOpen && selectedNavItem !== null ? () => setTemplatePickerOpen(false) : undefined;
-
   return (
     <ModelProviderSectionLayout
       description={intl.formatMessage({ id: "settings.modelProviderDescription" })}
@@ -1102,15 +1016,13 @@ export function ModelProviderSection({
         });
         refreshCodingPlanEntitlements();
       }}
-      addProviderLabel={intl.formatMessage({ id: "settings.modelProvider.addProviderAction" })}
-      onAddProvider={() => setTemplatePickerOpen(true)}
       navigationGroups={navigationGroups}
       selectedNodeKey={selectedNodeKey}
       onSelectNavItem={handleSelectNavItem}
       onReorderProviderIds={handleReorderProviderIds}
       reorderableProviderIds={reorderableProviderIds}
     >
-      {(invalidProviderTarget || navigationUnavailable) && !templatePickerOpen ? (
+      {invalidProviderTarget || navigationUnavailable ? (
         <p role="alert" className="mb-3 text-ui-base text-destructive">
           {intl.formatMessage({
             id: invalidProviderTarget
@@ -1119,19 +1031,7 @@ export function ModelProviderSection({
           })}
         </p>
       ) : null}
-      {templatePickerActive ? (
-        <ProviderTemplatePicker
-          templates={providerTemplates}
-          creating={creatingProvider}
-          onBack={templatePickerBackAction}
-          onCreateFromTemplate={(templateId) => {
-            return handleCreateProvider({ templateId });
-          }}
-          onCreateCustom={(label) => {
-            return handleCreateProvider({ providerName: label });
-          }}
-        />
-      ) : (
+      {selectedNavItem ? (
         <ModelProviderSectionDetail
           connectionSelections={effectiveConnectionSelections}
           providerSettingsView={providerSettingsView}
@@ -1191,7 +1091,21 @@ export function ModelProviderSection({
             await refreshProviderPanelAfterAuthChange({ refreshReason: "purchase" });
           }}
         />
-      )}
+      ) : null}
+      {!loading ? (
+        <div className={selectedNavItem ? "mt-6 border-t border-border pt-5" : undefined}>
+          <ProviderTemplatePicker
+            templates={providerTemplates}
+            creating={creatingProvider}
+            onCreateFromTemplate={(templateId) => {
+              return handleCreateProvider({ templateId });
+            }}
+            onCreateCustom={(label) => {
+              return handleCreateProvider({ providerName: label });
+            }}
+          />
+        </div>
+      ) : null}
     </ModelProviderSectionLayout>
   );
 }

@@ -19,8 +19,6 @@ import {
   CODING_PLAN_PROVIDER_SPECS,
   type CodingPlanEntitlementState,
   type ModelProviderNavGroup,
-  type ModelProviderNavItem,
-  type PresetProviderSpec,
 } from "@/settings/model-provider-section/constants.js";
 import { pickCodingPlanEntitlementProvider } from "@/lib/codingPlanProvider.js";
 import {
@@ -33,48 +31,13 @@ import {
   type ProviderOrderView,
 } from "@/lib/modelProviderOrdering.js";
 import type { EnterpriseCodingPlanProductDisplay } from "@/settings/model-provider-section/enterpriseCodingPlanProducts.js";
-import type { ProviderSettingsView } from "@zcode/provider";
-import { resolveProviderTemplateName } from "@zcode/provider";
 import {
   buildVisibleFamilyConnectionItems,
   resolveCodingPlanEntitlementState,
 } from "@/settings/model-provider-section/providerFamilyConnectionVisibility.js";
 
-interface PresetProviderWithConfig extends PresetProviderSpec {
-  provider: ProviderSettingsFormProvider | null;
-}
-
-type ProviderSettingsViewTemplate = ProviderSettingsView["providerTemplates"][number];
-
-/** preset 分组中作为快捷入口展示的 api-key 模板。产品去云端化后不再提供 OAuth 预设。 */
-const PRESET_SHORTCUT_TEMPLATE_IDS = ["deepseek"] as const;
-
-function buildPresetTemplateShortcutItems(
-  templates: readonly ProviderSettingsViewTemplate[],
-  locale: ReturnType<typeof useZCodeIntl>["locale"],
-): ModelProviderNavItem[] {
-  return PRESET_SHORTCUT_TEMPLATE_IDS.flatMap((templateId) => {
-    const template = templates.find((candidate) => candidate.templateId === templateId);
-    if (!template) {
-      return [];
-    }
-    return [
-      {
-        key: `preset-template:${templateId}`,
-        type: "templateShortcut" as const,
-        templateId,
-        label: resolveProviderTemplateName(template.templateId, template, locale),
-        logo: template.config.logo,
-      },
-    ];
-  });
-}
-
 interface UseModelProviderNavigationOptions {
-  presetProviders: PresetProviderWithConfig[];
   modelProviders: ProviderSettingsFormProvider[];
-  /** 内置供应商模板；preset 分组用它生成 API-key 快捷入口。 */
-  templates: readonly ProviderSettingsViewTemplate[];
   /**
    * 当前账号明确有权益的 Provider。缺省等价于尚无账号权益；生产设置页始终显式传入。
    */
@@ -92,14 +55,10 @@ interface UseModelProviderNavigationOptions {
   selectedNodeKey: string | null;
   setSelectedNodeKey: (key: string | null) => void;
   intl: ReturnType<typeof useZCodeIntl>["intl"];
-  /** 当前界面语言；preset 快捷入口用它与模板名同源。 */
-  locale: ReturnType<typeof useZCodeIntl>["locale"];
 }
 
 export function useModelProviderNavigation({
-  presetProviders,
   modelProviders,
-  templates,
   entitledAccountProviderIds = new Set(),
   modelProvidersLoading = false,
   displayOrder,
@@ -114,7 +73,6 @@ export function useModelProviderNavigation({
   selectedNodeKey,
   setSelectedNodeKey,
   intl,
-  locale,
 }: UseModelProviderNavigationOptions) {
   const customProviders = useMemo(() => {
     const allCustomProviders = modelProviders.filter(
@@ -215,39 +173,6 @@ export function useModelProviderNavigation({
   const navigationGroups = useMemo<ModelProviderNavGroup[]>(() => {
     const groups: ModelProviderNavGroup[] = [
       {
-        id: "preset",
-        title: intl.formatMessage({ id: "settings.modelProvider.presetTitle" }),
-        items: [
-          ...presetProviders.map(({ id, displayName, provider }) => {
-            const statusProvider = resolvePresetFamilyStatusProvider({
-              presetId: id,
-              provider,
-              connectionModeItems: connectionModeCodingPlanItems,
-              connectionSelections,
-              modelProviders,
-            });
-            return {
-              key: createPresetProviderNodeKey(id),
-              type: "preset" as const,
-              presetId: id,
-              label: displayName,
-              logo: modelProviders.find(
-                (candidate) =>
-                  candidate.providerId ===
-                  resolveModelProviderFamilySpecByProviderId(id)?.individualCodingPlanProviderId,
-              )?.config.logo,
-              provider,
-              displayName,
-              statusProvider,
-              statusActive: statusProvider?.executable === true,
-            };
-          }),
-          // 产品已去云端化：原先这里的 OAuth Start Plan 项（BigModel / Z.ai）不再展示，
-          // 分组改为一个 DeepSeek 快捷入口，点击直接创建 api-key 模板供应商。
-          ...buildPresetTemplateShortcutItems(templates, locale),
-        ],
-      },
-      {
         id: "custom",
         title: intl.formatMessage({ id: "settings.modelProvider.customTitle" }),
         items: customProviders.map((provider) => ({
@@ -263,17 +188,9 @@ export function useModelProviderNavigation({
     return groups;
   }, [
     customProviders,
-    codingPlanItems,
-    connectionModeCodingPlanItems,
     // 左侧导航分组标题在这个 memo 内格式化。
     // 语言切换时 provider/权益引用可能不变，必须依赖 intl 才能刷新旧 locale 的文案。
     intl,
-    locale,
-    connectionSelections,
-    pendingConnectionSelections,
-    presetProviders,
-    modelProviders,
-    templates,
   ]);
 
   const navigationItems = useMemo(() => {
@@ -285,23 +202,15 @@ export function useModelProviderNavigation({
     ];
   }, [connectionModeCodingPlanItems, navigationGroups]);
 
-  // templateShortcut 只是点击动作（点击即创建供应商），不是可选中态节点。
-  // 若它留在可选集合里，OAuth 预设清空后 pickInitialConnectionNavigationItem 的回退会选中它，
-  // 详情区就会永久停留在 loading 占位。
   const selectableNavigationItems = useMemo(
-    () =>
-      navigationItems.filter(
-        (item) => item.type !== "codingPlanLoading" && item.type !== "templateShortcut",
-      ),
+    () => navigationItems.filter((item) => item.type !== "codingPlanLoading"),
     [navigationItems],
   );
   const selectableSideNavigationItems = useMemo(
     () =>
       navigationGroups
         .flatMap((group) => group.items)
-        .filter(
-          (item) => item.type !== "codingPlanLoading" && item.type !== "templateShortcut",
-        ),
+        .filter((item) => item.type !== "codingPlanLoading"),
     [navigationGroups],
   );
 
@@ -383,38 +292,6 @@ function shouldShowCodingPlanForProviderFamilyDomain(
     return true;
   }
   return resolveProviderFamilyDomainFromOAuthProvider(oauthProviderId) === providerFamilyDomain;
-}
-
-function resolvePresetFamilyStatusProvider({
-  presetId,
-  provider,
-  connectionModeItems,
-  connectionSelections,
-  modelProviders,
-}: {
-  presetId: PresetProviderSpec["id"];
-  provider: ProviderSettingsFormProvider | null;
-  connectionModeItems: ModelProviderNavGroup["items"];
-  connectionSelections: ProviderFamilyConnectionSelectionSettings;
-  modelProviders: ProviderSettingsFormProvider[];
-}): ProviderSettingsFormProvider | null {
-  const familySpec = resolveModelProviderFamilySpecByProviderId(presetId);
-  if (!familySpec) {
-    return provider;
-  }
-  const connectionItem = pickFamilyModeNavigationItem(
-    connectionModeItems.filter((item) => item.type !== "codingPlanLoading"),
-    familySpec.id,
-    connectionSelections,
-  );
-  if (!connectionItem || !isPlanConnectionNavigationItem(connectionItem)) {
-    return null;
-  }
-  // 菜单 Team 项可能从个人项派生，携带的 provider 不是团队执行身份。
-  // 必须按具体套餐 ID 回到 Settings View，不能用菜单权益或继承的 provider 点灯。
-  return (
-    modelProviders.find((candidate) => candidate.providerId === connectionItem.presetId) ?? null
-  );
 }
 
 function resolveFallbackModelProviderNodeKey({
@@ -572,8 +449,6 @@ export function connectionSelectionMatchesNavigationItem(
   item: Exclude<ModelProviderNavGroup["items"][number], { type: "codingPlanLoading" }>,
 ): boolean {
   if (item.type === "custom") return false;
-  // templateShortcut 是创建入口，不带 providerFamily 语义，不参与连接模式匹配。
-  if (item.type === "templateShortcut") return false;
   const familySpec = resolveModelProviderFamilySpecByProviderId(item.presetId ?? "");
   if (familySpec?.id !== family) return false;
   if (selection.kind === "start-plan") {
