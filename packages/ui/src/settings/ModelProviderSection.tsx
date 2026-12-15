@@ -1074,6 +1074,18 @@ export function ModelProviderSection({
     );
   }
 
+  // 预设分组只剩下 DeepSeek 快捷入口后，没有可选中项时 selectedNavItem 恒为 null，
+  // 右侧会永久停在「加载中...」占位。这里在没有可选中供应商时直接让「添加供应商」面板顶替；
+  // 已有供应商时 selectedNavItem 可能只是尚未回填，此时仍交给详情区的 loading 占位，
+  // 避免用户每次进入设置页都看到面板闪一下。
+  const hasSelectableProvider = navigationItems.some(
+    (item) => item.type !== "templateShortcut" && item.type !== "codingPlanLoading",
+  );
+  const templatePickerActive =
+    templatePickerOpen || (!loading && selectedNavItem === null && !hasSelectableProvider);
+  const templatePickerBackAction =
+    templatePickerOpen && selectedNavItem !== null ? () => setTemplatePickerOpen(false) : undefined;
+
   return (
     <ModelProviderSectionLayout
       description={intl.formatMessage({ id: "settings.modelProviderDescription" })}
@@ -1107,11 +1119,11 @@ export function ModelProviderSection({
           })}
         </p>
       ) : null}
-      {templatePickerOpen ? (
+      {templatePickerActive ? (
         <ProviderTemplatePicker
           templates={providerTemplates}
           creating={creatingProvider}
-          onBack={() => setTemplatePickerOpen(false)}
+          onBack={templatePickerBackAction}
           onCreateFromTemplate={(templateId) => {
             return handleCreateProvider({ templateId });
           }}
